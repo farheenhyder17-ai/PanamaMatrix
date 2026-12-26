@@ -304,7 +304,6 @@ public class OptionPricingService {
             double speedup
     ) {}
 
-    
     public record OptionControllerResult(
             float price,
             float delta,
