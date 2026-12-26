@@ -303,6 +303,7 @@ public class OptionPricingService {
             double scalarAverageMilliseconds,
             double speedup
     ) {}
+
     
     public record OptionControllerResult(
             float price,
