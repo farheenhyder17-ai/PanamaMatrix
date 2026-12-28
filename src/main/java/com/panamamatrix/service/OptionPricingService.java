@@ -198,7 +198,7 @@ public class OptionPricingService {
 
         int size = 100_000;
         int warmupRuns = 5;
-        int measurementRuns = 10;
+        int measurementRuns = 30;
 
         float[] spots = new float[size];
         float[] strikes = new float[size];
@@ -220,6 +220,7 @@ public class OptionPricingService {
             times[i] = 0.5f + (i % 30) * 0.05f;
         }
 
+        // Warmup runs
         for (int i = 0; i < warmupRuns; i++) {
             engine.priceCalls(
                     spots, strikes, volatilities, times, 0.05f,
@@ -235,6 +236,7 @@ public class OptionPricingService {
         long[] simdTimes = new long[measurementRuns];
         long[] scalarTimes = new long[measurementRuns];
 
+        // Measurement runs
         for (int i = 0; i < measurementRuns; i++) {
 
             if (i % 2 == 0) {
@@ -277,9 +279,6 @@ public class OptionPricingService {
             }
         }
 
-        Arrays.sort(simdTimes);
-        Arrays.sort(scalarTimes);
-
         double simdAverage = Arrays.stream(simdTimes)
                 .average().orElse(0.0) / 1_000_000.0;
 
@@ -310,5 +309,3 @@ public class OptionPricingService {
             float gamma
     ) {}
 }
-
-
