@@ -59,80 +59,78 @@ public class SimdBlackScholesEngine {
             FloatVector t = FloatVector.fromArray(SPECIES, timeToMaturity, i);
 
             FloatVector sqrtT = t.lanewise(VectorOperators.SQRT);
-            FloatVector logRatio = s.div(k).lanewise(VectorOperators.LOG);
+            FloatVector sigmaRootT = v.mul(sqrtT);
+
+            FloatVector logRatio =
+                    s.div(k).lanewise(VectorOperators.LOG);
 
             FloatVector numerator = logRatio.add(
                     rate.add(half.mul(v.mul(v))).mul(t)
             );
 
-            FloatVector denominator = v.mul(sqrtT);
-
-            FloatVector d1 = numerator.div(denominator);
-            FloatVector d2 = d1.sub(denominator);
+            FloatVector d1 = numerator.div(sigmaRootT);
+            FloatVector d2 = d1.sub(sigmaRootT);
 
             FloatVector discountFactor =
                     rate.neg().mul(t).lanewise(VectorOperators.EXP);
 
+            // Calculate each PDF once and reuse it in the CDF.
+            FloatVector pdfD1 = normalPdf(d1, invSqrt2Pi);
+            FloatVector pdfD2 = normalPdf(d2, invSqrt2Pi);
+
             FloatVector nd1 = normalCdf(
-                    d1, one, invSqrt2Pi, p, b1, b2, b3, b4, b5
+                    d1, pdfD1, one, p, b1, b2, b3, b4, b5
             );
 
             FloatVector nd2 = normalCdf(
-                    d2, one, invSqrt2Pi, p, b1, b2, b3, b4, b5
+                    d2, pdfD2, one, p, b1, b2, b3, b4, b5
             );
 
             FloatVector price =
                     s.mul(nd1).sub(k.mul(discountFactor).mul(nd2));
 
-            FloatVector pdfD1 = normalPdf(d1, invSqrt2Pi);
-
             FloatVector delta = nd1;
 
             FloatVector gamma =
-                    pdfD1.div(s.mul(v).mul(sqrtT));
+                    pdfD1.div(s.mul(sigmaRootT));
 
             price.intoArray(prices, i);
             delta.intoArray(deltas, i);
             gamma.intoArray(gammas, i);
         }
 
+        // Handle elements that do not fill a complete vector.
         for (int i = upperBound; i < length; i++) {
 
-            double s = spot[i];
-            double k = strike[i];
-            double v = volatility[i];
-            double t = timeToMaturity[i];
+            float s = spot[i];
+            float k = strike[i];
+            float v = volatility[i];
+            float t = timeToMaturity[i];
 
-            double sqrtT = Math.sqrt(t);
+            float sqrtT = (float) Math.sqrt(t);
+            float sigmaRootT = v * sqrtT;
 
-            double d1 =
-                    (Math.log(s / k)
-                    + (riskFreeRate + 0.5 * v * v) * t)
-                    / (v * sqrtT);
+            float d1 = (
+                    (float) Math.log(s / k)
+                    + (riskFreeRate + HALF * v * v) * t
+            ) / sigmaRootT;
 
-            double d2 = d1 - v * sqrtT;
-            double discount = Math.exp(-riskFreeRate * t);
+            float d2 = d1 - sigmaRootT;
+            float discount = (float) Math.exp(-riskFreeRate * t);
 
-            double nd1 = normalCdfScalar(d1);
-            double nd2 = normalCdfScalar(d2);
-
-            prices[i] = (float) (
-                    s * nd1 - k * discount * nd2
+            float pdfD1 = normalPdfScalar(d1);
+            float nd1 = normalCdfScalar(d1, pdfD1);
+            float nd2 = normalCdfScalar(
+                    d2, normalPdfScalar(d2)
             );
 
-            deltas[i] = (float) nd1;
-
-            double pdfD1 =
-                    Math.exp(-0.5 * d1 * d1)
-                    / Math.sqrt(2.0 * Math.PI);
-
-            gammas[i] = (float) (
-                    pdfD1 / (s * v * sqrtT)
-            );
+            prices[i] = s * nd1 - k * discount * nd2;
+            deltas[i] = nd1;
+            gammas[i] = pdfD1 / (s * sigmaRootT);
         }
     }
 
-    // Scalar implementation for performance comparison
+    // Scalar implementation for performance comparison.
     public void priceCallsScalar(
             float[] spot,
             float[] strike,
@@ -150,38 +148,32 @@ public class SimdBlackScholesEngine {
 
         for (int i = 0; i < spot.length; i++) {
 
-            double s = spot[i];
-            double k = strike[i];
-            double v = volatility[i];
-            double t = timeToMaturity[i];
+            float s = spot[i];
+            float k = strike[i];
+            float v = volatility[i];
+            float t = timeToMaturity[i];
 
-            double sqrtT = Math.sqrt(t);
-            double sigmaRootT = v * sqrtT;
+            float sqrtT = (float) Math.sqrt(t);
+            float sigmaRootT = v * sqrtT;
 
-            double d1 = (
-                    Math.log(s / k)
-                    + (riskFreeRate + 0.5 * v * v) * t
+            float d1 = (
+                    (float) Math.log(s / k)
+                    + (riskFreeRate + HALF * v * v) * t
             ) / sigmaRootT;
 
-            double d2 = d1 - sigmaRootT;
+            float d2 = d1 - sigmaRootT;
+            float discount = (float) Math.exp(-riskFreeRate * t);
 
-            double discount = Math.exp(-riskFreeRate * t);
+            float pdfD1 = normalPdfScalar(d1);
 
-            double nd1 = normalCdfScalar(d1);
-            double nd2 = normalCdfScalar(d2);
-
-            double pdfD1 = Math.exp(-0.5 * d1 * d1)
-                    * INV_SQRT_2PI;
-
-            prices[i] = (float) (
-                    s * nd1 - k * discount * nd2
+            float nd1 = normalCdfScalar(d1, pdfD1);
+            float nd2 = normalCdfScalar(
+                    d2, normalPdfScalar(d2)
             );
 
-            deltas[i] = (float) nd1;
-
-            gammas[i] = (float) (
-                    pdfD1 / (s * sigmaRootT)
-            );
+            prices[i] = s * nd1 - k * discount * nd2;
+            deltas[i] = nd1;
+            gammas[i] = pdfD1 / (s * sigmaRootT);
         }
     }
 
@@ -213,70 +205,72 @@ public class SimdBlackScholesEngine {
         }
     }
 
-    
-private FloatVector normalCdf(
-        FloatVector x,
-        FloatVector one,
-        FloatVector invSqrt2Pi,
-        FloatVector p,
-        FloatVector b1,
-        FloatVector b2,
-        FloatVector b3,
-        FloatVector b4,
-        FloatVector b5) {
+    private FloatVector normalCdf(
+            FloatVector x,
+            FloatVector pdf,
+            FloatVector one,
+            FloatVector p,
+            FloatVector b1,
+            FloatVector b2,
+            FloatVector b3,
+            FloatVector b4,
+            FloatVector b5) {
 
-    FloatVector absX = x.abs();
-    FloatVector t = one.div(one.add(p.mul(absX)));
+        FloatVector absX = x.abs();
 
-    // Horner's method reduces vector multiplications
-    FloatVector polynomial = b5.mul(t).add(b4);
-    polynomial = polynomial.mul(t).add(b3);
-    polynomial = polynomial.mul(t).add(b2);
-    polynomial = polynomial.mul(t).add(b1);
-    polynomial = polynomial.mul(t);
+        FloatVector t = one.div(
+                one.add(p.mul(absX))
+        );
 
-    FloatVector pdf = x.mul(x)
-            .mul(-0.5f)
-            .lanewise(VectorOperators.EXP)
-            .mul(invSqrt2Pi);
+        // Horner's method.
+        FloatVector polynomial = b5.mul(t).add(b4);
+        polynomial = polynomial.mul(t).add(b3);
+        polynomial = polynomial.mul(t).add(b2);
+        polynomial = polynomial.mul(t).add(b1);
+        polynomial = polynomial.mul(t);
 
-    FloatVector positiveCdf = one.sub(pdf.mul(polynomial));
+        FloatVector positiveCdf = one.sub(pdf.mul(polynomial));
 
-    return positiveCdf.blend(
-            one.sub(positiveCdf),
-            x.lt(0.0f)
-    );
-}
-
+        return positiveCdf.blend(
+                one.sub(positiveCdf),
+                x.lt(0.0f)
+        );
+    }
 
     private FloatVector normalPdf(
             FloatVector x,
             FloatVector invSqrt2Pi) {
 
         return x.mul(x)
-                .mul(-0.5f)
+                .mul(-HALF)
                 .lanewise(VectorOperators.EXP)
                 .mul(invSqrt2Pi);
     }
 
-    private double normalCdfScalar(double x) {
+    private float normalPdfScalar(float x) {
 
-        double absX = Math.abs(x);
-        double t = 1.0 / (1.0 + P * absX);
+        return (float) Math.exp(-HALF * x * x)
+                * INV_SQRT_2PI;
+    }
 
-        double polynomial =
-                B1 * t
-                + B2 * Math.pow(t, 2)
-                + B3 * Math.pow(t, 3)
-                + B4 * Math.pow(t, 4)
-                + B5 * Math.pow(t, 5);
+    private float normalCdfScalar(float x, float pdf) {
 
-        double pdf =
-                Math.exp(-0.5 * x * x) / Math.sqrt(2.0 * Math.PI);
+        float absX = Math.abs(x);
+        float t = 1.0f / (1.0f + P * absX);
 
-        double positiveCdf = 1.0 - pdf * polynomial;
+        // Horner's method.
+        float polynomial = B5;
+        polynomial = polynomial * t + B4;
+        polynomial = polynomial * t + B3;
+        polynomial = polynomial * t + B2;
+        polynomial = polynomial * t + B1;
+        polynomial = polynomial * t;
 
-        return x < 0.0 ? 1.0 - positiveCdf : positiveCdf;
+        float positiveCdf = 1.0f - pdf * polynomial;
+
+        return x < 0.0f
+                ? 1.0f - positiveCdf
+                : positiveCdf;
     }
 
     private void validateInputs(
