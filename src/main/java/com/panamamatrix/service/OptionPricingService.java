@@ -114,7 +114,7 @@ public class OptionPricingService {
             MemorySegment offHeapGammas =
                     arena.allocate(ValueLayout.JAVA_FLOAT, size);
 
-            // Store input data in off-heap memory
+            // Store input data in off-heap memory.
             for (int i = 0; i < size; i++) {
                 long offset = (long) i * Float.BYTES;
 
@@ -126,7 +126,7 @@ public class OptionPricingService {
                         ValueLayout.JAVA_FLOAT, offset, timesToMaturity[i]);
             }
 
-            // Copy off-heap inputs for the existing SIMD engine
+            // Copy off-heap inputs for the existing SIMD engine.
             for (int i = 0; i < size; i++) {
                 long offset = (long) i * Float.BYTES;
 
@@ -143,7 +143,7 @@ public class OptionPricingService {
                         offHeapTimes.get(ValueLayout.JAVA_FLOAT, offset);
             }
 
-            // Perform option pricing
+            // Perform option pricing.
             if (put) {
                 engine.pricePuts(
                         workingSpots, workingStrikes,
@@ -158,7 +158,7 @@ public class OptionPricingService {
                 );
             }
 
-            // Store calculated results off-heap
+            // Store calculated results off-heap.
             for (int i = 0; i < size; i++) {
                 long offset = (long) i * Float.BYTES;
 
@@ -167,7 +167,7 @@ public class OptionPricingService {
                 offHeapGammas.set(ValueLayout.JAVA_FLOAT, offset, gammas[i]);
             }
 
-            // Read results from off-heap memory
+            // Read results from off-heap memory.
             for (int i = 0; i < size; i++) {
                 long offset = (long) i * Float.BYTES;
 
@@ -220,7 +220,7 @@ public class OptionPricingService {
             times[i] = 0.5f + (i % 30) * 0.05f;
         }
 
-        // Warmup runs
+        // Warmup runs.
         for (int i = 0; i < warmupRuns; i++) {
             engine.priceCalls(
                     spots, strikes, volatilities, times, 0.05f,
@@ -236,7 +236,7 @@ public class OptionPricingService {
         long[] simdTimes = new long[measurementRuns];
         long[] scalarTimes = new long[measurementRuns];
 
-        // Measurement runs
+        // Measurement runs.
         for (int i = 0; i < measurementRuns; i++) {
 
             if (i % 2 == 0) {
@@ -288,9 +288,17 @@ public class OptionPricingService {
         double speedup = simdAverage > 0
                 ? scalarAverage / simdAverage : 0;
 
+        // Calculate throughput in options per second.
+        double simdThroughput = simdAverage > 0
+                ? size / (simdAverage / 1000.0) : 0;
+
+        double scalarThroughput = scalarAverage > 0
+                ? size / (scalarAverage / 1000.0) : 0;
+
         return new BenchmarkResult(
                 size, warmupRuns, measurementRuns,
-                simdAverage, scalarAverage, speedup
+                simdAverage, scalarAverage, speedup,
+                simdThroughput, scalarThroughput
         );
     }
 
@@ -300,7 +308,9 @@ public class OptionPricingService {
             int measurementRuns,
             double simdAverageMilliseconds,
             double scalarAverageMilliseconds,
-            double speedup
+            double speedup,
+            double simdOptionsPerSecond,
+            double scalarOptionsPerSecond
     ) {}
 
     public record OptionControllerResult(
