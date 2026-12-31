@@ -2,12 +2,13 @@
 package com.panamamatrix.service;
 
 import com.panamamatrix.engine.SimdBlackScholesEngine;
-import org.springframework.stereotype.Service;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.util.Arrays;
+
+import org.springframework.stereotype.Service;
 
 @Service
 public class OptionPricingService {
@@ -16,19 +17,28 @@ public class OptionPricingService {
             new SimdBlackScholesEngine();
 
     public OptionControllerResult priceCall(
-            float spot, float strike, float volatility,
-            float timeToMaturity, float riskFreeRate) {
+            float spot,
+            float strike,
+            float volatility,
+            float timeToMaturity,
+            float riskFreeRate) {
 
         return calculate(
-                new float[]{spot}, new float[]{strike},
-                new float[]{volatility}, new float[]{timeToMaturity},
-                riskFreeRate, false
+                new float[]{spot},
+                new float[]{strike},
+                new float[]{volatility},
+                new float[]{timeToMaturity},
+                riskFreeRate,
+                false
         )[0];
     }
 
     public OptionControllerResult[] priceCalls(
-            float[] spots, float[] strikes, float[] volatilities,
-            float[] timesToMaturity, float riskFreeRate) {
+            float[] spots,
+            float[] strikes,
+            float[] volatilities,
+            float[] timesToMaturity,
+            float riskFreeRate) {
 
         return calculate(
                 spots, strikes, volatilities,
@@ -37,19 +47,28 @@ public class OptionPricingService {
     }
 
     public OptionControllerResult pricePut(
-            float spot, float strike, float volatility,
-            float timeToMaturity, float riskFreeRate) {
+            float spot,
+            float strike,
+            float volatility,
+            float timeToMaturity,
+            float riskFreeRate) {
 
         return calculate(
-                new float[]{spot}, new float[]{strike},
-                new float[]{volatility}, new float[]{timeToMaturity},
-                riskFreeRate, true
+                new float[]{spot},
+                new float[]{strike},
+                new float[]{volatility},
+                new float[]{timeToMaturity},
+                riskFreeRate,
+                true
         )[0];
     }
 
     public OptionControllerResult[] pricePuts(
-            float[] spots, float[] strikes, float[] volatilities,
-            float[] timesToMaturity, float riskFreeRate) {
+            float[] spots,
+            float[] strikes,
+            float[] volatilities,
+            float[] timesToMaturity,
+            float riskFreeRate) {
 
         return calculate(
                 spots, strikes, volatilities,
@@ -65,8 +84,8 @@ public class OptionPricingService {
             float riskFreeRate,
             boolean put) {
 
-        if (spots == null || strikes == null ||
-                volatilities == null || timesToMaturity == null) {
+        if (spots == null || strikes == null
+                || volatilities == null || timesToMaturity == null) {
             throw new IllegalArgumentException(
                     "Input arrays cannot be null."
             );
@@ -74,9 +93,9 @@ public class OptionPricingService {
 
         int size = spots.length;
 
-        if (size == 0 || strikes.length != size ||
-                volatilities.length != size ||
-                timesToMaturity.length != size) {
+        if (size == 0 || strikes.length != size
+                || volatilities.length != size
+                || timesToMaturity.length != size) {
             throw new IllegalArgumentException(
                     "All input arrays must have the same non-zero length."
             );
@@ -118,10 +137,15 @@ public class OptionPricingService {
             for (int i = 0; i < size; i++) {
                 long offset = (long) i * Float.BYTES;
 
-                offHeapSpots.set(ValueLayout.JAVA_FLOAT, offset, spots[i]);
-                offHeapStrikes.set(ValueLayout.JAVA_FLOAT, offset, strikes[i]);
+                offHeapSpots.set(
+                        ValueLayout.JAVA_FLOAT, offset, spots[i]);
+
+                offHeapStrikes.set(
+                        ValueLayout.JAVA_FLOAT, offset, strikes[i]);
+
                 offHeapVolatilities.set(
                         ValueLayout.JAVA_FLOAT, offset, volatilities[i]);
+
                 offHeapTimes.set(
                         ValueLayout.JAVA_FLOAT, offset, timesToMaturity[i]);
             }
@@ -162,9 +186,14 @@ public class OptionPricingService {
             for (int i = 0; i < size; i++) {
                 long offset = (long) i * Float.BYTES;
 
-                offHeapPrices.set(ValueLayout.JAVA_FLOAT, offset, prices[i]);
-                offHeapDeltas.set(ValueLayout.JAVA_FLOAT, offset, deltas[i]);
-                offHeapGammas.set(ValueLayout.JAVA_FLOAT, offset, gammas[i]);
+                offHeapPrices.set(
+                        ValueLayout.JAVA_FLOAT, offset, prices[i]);
+
+                offHeapDeltas.set(
+                        ValueLayout.JAVA_FLOAT, offset, deltas[i]);
+
+                offHeapGammas.set(
+                        ValueLayout.JAVA_FLOAT, offset, gammas[i]);
             }
 
             // Read results from off-heap memory.
@@ -295,10 +324,15 @@ public class OptionPricingService {
         double scalarThroughput = scalarAverage > 0
                 ? size / (scalarAverage / 1000.0) : 0;
 
+        // Calculate SIMD performance improvement percentage.
+        double performanceImprovementPercentage = speedup > 0
+                ? (speedup - 1) * 100 : 0;
+
         return new BenchmarkResult(
                 size, warmupRuns, measurementRuns,
                 simdAverage, scalarAverage, speedup,
-                simdThroughput, scalarThroughput
+                simdThroughput, scalarThroughput,
+                performanceImprovementPercentage
         );
     }
 
@@ -310,7 +344,8 @@ public class OptionPricingService {
             double scalarAverageMilliseconds,
             double speedup,
             double simdOptionsPerSecond,
-            double scalarOptionsPerSecond
+            double scalarOptionsPerSecond,
+            double performanceImprovementPercentage
     ) {}
 
     public record OptionControllerResult(
