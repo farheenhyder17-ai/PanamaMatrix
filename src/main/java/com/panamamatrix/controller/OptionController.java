@@ -8,6 +8,8 @@ import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -126,13 +128,14 @@ public class OptionController {
             @NotNull @Size(min = 1)
             float[] timesToMaturity,
 
-            float riskFreeRate
+            @NotNull
+            Float riskFreeRate
     ) {}
 
     @PostMapping("/benchmark")
-public OptionPricingService.BenchmarkResult benchmark() {
-    return pricingService.benchmark();
-}
+    public OptionPricingService.BenchmarkResult benchmark() {
+        return pricingService.benchmark();
+    }
 
     public record OptionResponse(
             float price,
@@ -140,13 +143,28 @@ public OptionPricingService.BenchmarkResult benchmark() {
             float gamma
     ) {}
 
-
     @ExceptionHandler(IllegalArgumentException.class)
-public org.springframework.http.ResponseEntity<String> handleInvalidInput(
-        IllegalArgumentException exception) {
+    public ResponseEntity<String> handleInvalidInput(
+            IllegalArgumentException exception) {
 
-    return org.springframework.http.ResponseEntity
-            .badRequest()
-            .body(exception.getMessage());
-}
+        return ResponseEntity
+                .badRequest()
+                .body(exception.getMessage());
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<String> handleValidationErrors(
+            MethodArgumentNotValidException exception) {
+
+        String message = exception.getBindingResult()
+                .getFieldErrors()
+                .stream()
+                .map(error -> error.getField() + ": " + error.getDefaultMessage())
+                .findFirst()
+                .orElse("Invalid request. Please check the supplied values.");
+
+        return ResponseEntity
+                .badRequest()
+                .body(message);
+    }
 }
